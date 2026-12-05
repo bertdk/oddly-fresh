@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Oddly Fresh – Ingredient Labels</title>
+<style>
+  :root { --bg:#1a110d; --panel:#2a1a14; --cream:#f6ebd0; --ink:#f6ebd0; --muted:#b9a58a; }
+  * { box-sizing: border-box; }
+  body { margin:0; padding:32px 20px 48px; background:var(--bg); color:var(--ink);
+         font-family: "Courier New", monospace; }
+  h1 { font-size:22px; margin:0 0 6px; }
+  p.sub { margin:0 0 24px; color:var(--muted); font-size:14px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:16px; max-width:1200px; }
+  .card { background:var(--panel); border:2px solid #4a2f22; padding:14px; }
+  .card h2 { margin:0 0 10px; font-size:16px; }
+  .row { display:flex; gap:10px; align-items:flex-end; flex-wrap:wrap; }
+  .row figure { margin:0; text-align:center; font-size:11px; color:var(--muted); }
+  canvas { image-rendering: pixelated; display:block; margin:0 auto 4px; }
+  button { margin-top:24px; background:var(--cream); color:#2a1a14; border:2px solid #2a1a14;
+           padding:10px 16px; font:inherit; cursor:pointer; }
+  button:focus-visible { outline:3px solid #f5c542; outline-offset:2px; }
+</style>
+</head>
+<body>
+<h1>Oddly Fresh ingredient labels</h1>
+<p class="sub">16×16 icons on a 20×20 placard, flat and sheared 2:1 for the left and right crate faces.</p>
+<div class="grid" id="grid"></div>
+<button id="dl">Download sprite sheet (PNG)</button>
+
+<script>
+const INK = '#2A1A14', CREAM = '#F6EBD0';
+const PW = 20, PH = 20, SHEAR = 9, FH = PH + SHEAR;
+
+const mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+const R = (c, x, y, w, h, col) => { c.fillStyle = col; c.fillRect(x, y, w, h); };
+function disc(c, cx, cy, r, col) {
+  c.fillStyle = col;
+  for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++)
+    if (x * x + y * y <= r * r + r * 0.4) c.fillRect(cx + x, cy + y, 1, 1);
+}
+
+function inPoly(pts, px, py) {
+  let ins = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const [xi, yi] = pts[i], [xj, yj] = pts[j];
+    if ((yi > py) !== (yj > py) && px < (xj - xi) * (py - yi) / (yj - yi) + xi) ins = !ins;
+  }
+  return ins;
+}
+function poly(c, pts, col, ox = 0, oy = 0) {
+  c.fillStyle = col;
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++)
+    if (inPoly(pts, x + 0.5 - ox, y + 0.5 - oy)) c.fillRect(x, y, 1, 1);
+}
+function polyOutline(c, pts) {
+  [[-1,0],[1,0],[0,-1],[0,1],[-1,-1],[1,-1],[-1,1],[1,1]].forEach(([dx, dy]) => poly(c, pts, INK, dx, dy));
+}
+function brush(c, pts, r, col, ox = 0, oy = 0) { pts.forEach(([x, y]) => disc(c, x + ox, y + oy, r, col)); }
+
+function mapSprite(c, rows, pal) {
+  rows.forEach((row, y) => [...row].forEach((ch, x) => { if (pal[ch]) R(c, x, y, 1, 1, pal[ch]); }));
+}
+
+// ---- 16x16 icons ----
+const icons = {
+  flour(c) {                                   // open burlap sack with flour mound
+    mapSprite(c, [
+      "................",
+      ".....KKKKKK.....",
+      "....KWWWWWGK....",
+      "...KKWWWWWGGKK..",
+      "..KEEEEEEEEEEK..",
+      ".KLLEEEEEEEEEDK.",
+      ".KDDDDDDDDDDDDK.",
+      "KLOOOOOOOOOOODDK",
+      "KLOOOOOOOOOOODDK",
+      "KLOOOOOOOOOOODDK",
+      "KLOOOOOOOOOOODDK",
+      "KLOOOOOOOOOOODDK",
+      "KOOOOOOOOOOOODDK",
+      ".KDDDDDDDDDDDDK.",
+      "..KKKKKKKKKKKK.."
+    ], {K:INK, W:'#F4F4EE', G:'#C9CCD2', E:'#E8A25C', L:'#EDA05A', O:'#D9823A', D:'#B86A30'});
+    R(c, 5, 9, 1, 4, '#F4F4EE');                                   // wheat stalk
+    [[4,9],[6,9],[4,10],[6,10],[5,8]].forEach(([x, y]) => R(c, x, y, 1, 1, '#F4F4EE'));
+    R(c, 8, 10, 4, 1, '#F4F4EE'); R(c, 9, 9, 2, 1, '#F4F4EE'); R(c, 9, 11, 2, 1, '#F4F4EE'); // leaf
+  },
+  sauce(c) {                                   // tomato (kept)
+    c.save(); c.translate(0, -1);
+    disc(c, 8, 9, 6, INK); disc(c, 8, 9, 5, '#D63A2F');
+    R(c, 10, 11, 3, 2, '#A8281F'); R(c, 4, 7, 2, 2, '#F27A6B');
+    R(c, 7, 2, 2, 2, INK); R(c, 4, 3, 8, 1, INK); R(c, 5, 4, 6, 1, INK);
+    R(c, 5, 3, 6, 1, '#3E8E41'); R(c, 6, 4, 4, 1, '#2F6F33'); R(c, 7, 2, 2, 1, '#3E8E41');
+    c.restore();
+  },
+  cheese(c) {                                  // wedge, tip down-left at 45deg
+    const sil = [[1,13],[7,2],[14,5],[14,10]];
+    polyOutline(c, sil);
+    poly(c, sil, '#F5B52E');
+    poly(c, [[7,2],[14,5],[14,7],[4,8]], '#FBE08A');           // light top face
+    poly(c, [[1,13],[14,10],[14,9],[3,11.5]], '#D9921E');      // shaded underside
+    [[5,10,2,2],[9,9,3,2],[12,8,1,2]].forEach(([x, y, w, h]) => R(c, x, y, w, h, '#DC7F1C'));
+    R(c, 9, 4, 2, 1, '#F0C95A'); R(c, 6, 6, 2, 1, '#F0C95A');
+  },
+  meat(c) {                                    // roasted prosciutto ham, cut face on the right
+    const ell = (cx, cy, a, b, col) => {
+      c.fillStyle = col;
+      for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+        const dx = x + 0.5 - cx, dy = y + 0.5 - cy;
+        if ((dx / a) ** 2 + (dy / b) ** 2 <= 1) c.fillRect(x, y, 1, 1);
+      }
+    };
+    const bone = [[1.2,6.4],[2.4,5.8],[3.4,6.6],[5.4,7.2],[5.4,9.8],[3.4,10.4],[2.4,11.2],[1.2,10.6],[1,8.5]];
+    polyOutline(c, bone); poly(c, bone, '#F6E3C0');
+    poly(c, [[1.2,9.6],[5.4,9.2],[5.4,9.8],[3.4,10.4],[2.4,11.2],[1.2,10.6]], '#E0B88A');
+    R(c, 2, 7, 1, 1, '#FFF6E2');
+    const body = [[5,7.3],[6.5,5.5],[8.5,4.3],[11,3.8],[13.5,4.4],[13.5,11.6],[11,12.2],[8.5,11.7],[6.5,10.2],[5,9.5]];
+    polyOutline(c, body); poly(c, body, '#B5481F');
+    poly(c, [[6.5,5.5],[8.5,4.3],[11,3.8],[13.5,4.4],[13.5,6],[9,6.4],[5.5,7.2]], '#D9742A');   // lit top
+    R(c, 8, 5, 3, 1, '#E8A23A');                                                  // glaze highlight
+    poly(c, [[6.5,10.2],[8.5,11.7],[11,12.2],[13.5,11.6],[13.5,10.4],[9,10.6],[5.5,9.6]], '#8A3318'); // shaded belly
+    [7,9].forEach(x => R(c, x, 11, 1, 1, '#9C3C1C'));
+    ell(13, 8, 3.3, 5.2, INK);
+    ell(13, 8, 2.3, 4.2, '#F2C896');                                              // fat rim
+    ell(13, 8, 1.5, 3.4, '#E8505E');                                              // meat
+    R(c, 12, 5, 1, 2, '#B8303F'); R(c, 14, 6, 1, 1, '#B8303F');
+    R(c, 12, 9, 1, 2, '#B8303F'); R(c, 14, 9, 1, 1, '#B8303F');
+    R(c, 13, 7, 1, 2, '#F2C896');
+  },
+  sausage(c) {                                 // smile-shaped link with cuts on top
+    const sp = t => [3.9 + 8.2 * t, 7.0 + 2.0 * Math.pow(Math.sin(Math.PI * Math.min(Math.max(t, 0), 1)), 0.6)];
+    const S = [], T = [];
+    for (let t = 0; t <= 1.0001; t += 0.01) {
+      const a = sp(t), b = sp(t + 0.01), dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy);
+      S.push(a); T.push([dx / l, dy / l]);
+    }
+    const near = (px, py) => { let bi = 0, d = 1e9; S.forEach((q, i) => { const e = Math.hypot(px - q[0], py - q[1]); if (e < d) { d = e; bi = i; } }); return [bi, d]; };
+    mapSprite(c, [
+      "","","","",
+      "K...............",
+      "KTK.............",
+      ".K.............."
+    ], {K:INK, T:'#E0703F'});
+    mapSprite(c, [
+      "","","","",
+      "...............K",
+      ".............KTK",
+      "..............K."
+    ], {K:INK, T:'#E0703F'});
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+      const [i, d] = near(x + 0.5, y + 0.5);
+      if (d < 3.1) { c.fillStyle = INK; c.fillRect(x, y, 1, 1); }
+    }
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+      const [i, d] = near(x + 0.5, y + 0.5);
+      if (d < 2.2) {
+        const q = S[i], tg = T[i];
+        const k = (x + 0.5 - q[0]) * tg[1] - (y + 0.5 - q[1]) * tg[0];   // + = toward the light (up)
+        c.fillStyle = k > 1.3 ? '#F5A07F' : k > 0.4 ? '#E8683F' : k > -0.7 ? '#C9472F' : '#8E3A2E';
+        c.fillRect(x, y, 1, 1);
+      }
+    }
+    [0.25, 0.5, 0.75].forEach(t => {                                    // small cuts across the top
+      const q = sp(t), a = sp(t + 0.01), dx = a[0] - q[0], dy = a[1] - q[1], l = Math.hypot(dx, dy);
+      for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+        const [i, d] = near(x + 0.5, y + 0.5);
+        const rx = x + 0.5 - q[0], ry = y + 0.5 - q[1];
+        const along = (rx * dx + ry * dy) / l, up = (rx * dy - ry * dx) / l;
+        if (d < 2.2 && Math.abs(along) < 0.55 && up > 0.7) { c.fillStyle = '#6A2A20'; c.fillRect(x, y, 1, 1); }
+      }
+    });
+  }
+};
+
+const items = [
+  ['Flour',   'flour',   '#D9823A'],
+  ['Sauce',   'sauce',   '#D63A2F'],
+  ['Cheese',  'cheese',  '#F5C542'],
+  ['Meat',    'meat',    '#C0532A'],
+  ['Sausage', 'sausage', '#E0703F']
+];
+
+// ---- 20x20 placard ----
+function placard(iconName, stripe) {
+  const cv = mk(PW, PH), c = cv.getContext('2d');
+  R(c, 0, 0, PW, PH, INK); R(c, 1, 1, PW - 2, PH - 2, CREAM);
+  R(c, 1, 17, PW - 2, 2, stripe);
+  [[0,0],[19,0],[0,19],[19,19]].forEach(([x, y]) => c.clearRect(x, y, 1, 1));
+  const ic = mk(16, 16); icons[iconName](ic.getContext('2d'));
+  c.drawImage(ic, 2, 1);
+  return cv;
+}
+
+// ---- 2:1 pixel-iso shear, column by column, no smoothing ----
+function shear(src, face) {
+  const cv = mk(PW, FH), c = cv.getContext('2d');
+  c.imageSmoothingEnabled = false;
+  for (let x = 0; x < PW; x++) {
+    const d = face === 'left' ? Math.floor(x / 2) : SHEAR - Math.floor(x / 2);
+    c.drawImage(src, x, 0, 1, PH, x, d, 1, PH);
+  }
+  return cv;
+}
+
+function flatPadded(src) {
+  const cv = mk(PW, FH), c = cv.getContext('2d');
+  c.drawImage(src, 0, Math.floor(SHEAR / 2));
+  return cv;
+}
+
+function show(src, scale) {
+  const cv = mk(src.width * scale, src.height * scale), c = cv.getContext('2d');
+  c.imageSmoothingEnabled = false;
+  c.drawImage(src, 0, 0, cv.width, cv.height);
+  return cv;
+}
+
+// ---- Build page + sprite sheet ----
+const grid = document.getElementById('grid');
+const sheet = mk(PW * items.length, FH * 3);
+const sc = sheet.getContext('2d');
+window.LABELS = {};
+
+items.forEach(([name, key, color], i) => {
+  const flat = flatPadded(placard(key, color));
+  const left = shear(placard(key, color), 'left');
+  const right = shear(placard(key, color), 'right');
+  window.LABELS[key] = { flat, left, right };
+  sc.drawImage(flat, i * PW, 0); sc.drawImage(left, i * PW, FH); sc.drawImage(right, i * PW, FH * 2);
+
+  const card = document.createElement('div'); card.className = 'card';
+  card.innerHTML = '<h2>' + name + '</h2><div class="row"></div>';
+  const row = card.querySelector('.row');
+  [['flat', flat], ['left face', left], ['right face', right]].forEach(([label, cv]) => {
+    const f = document.createElement('figure');
+    f.appendChild(show(cv, 5)); f.appendChild(document.createTextNode(label));
+    row.appendChild(f);
+  });
+  grid.appendChild(card);
+});
+
+document.getElementById('dl').onclick = () => {
+  const out = show(sheet, 1);
+  const a = document.createElement('a');
+  a.download = 'oddly-fresh-labels.png'; a.href = out.toDataURL('image/png'); a.click();
+};
+</script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+{
+  "name": "Oddly Fresh",
+  "description": "Cozy 2D isometric pixel-art Italian pizzeria management game.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
