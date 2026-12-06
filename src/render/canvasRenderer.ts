@@ -1692,13 +1692,15 @@ export function renderGameCanvas(ctx: CanvasRenderingContext2D, state: GameState
             (guidance.floorItemId && state.p2HighlightedPrompt.floorItemId === guidance.floorItemId)),
       );
 
+      const p1Key = `[${state.highlightedPrompt?.keyHint ?? 'E'}]`;
+      const p2Key = `[${state.p2HighlightedPrompt?.keyHint ?? 'O'}]`;
       let keyPart = '';
       if (p1Ready && p2Ready) {
-        keyPart = '[E] [O]';
+        keyPart = p1Key === p2Key ? p1Key : `${p1Key} ${p2Key}`;
       } else if (p1Ready) {
-        keyPart = `[${state.highlightedPrompt?.keyHint ?? 'E'}]`;
+        keyPart = p1Key;
       } else if (p2Ready) {
-        keyPart = `[${state.p2HighlightedPrompt?.keyHint ?? 'O'}]`;
+        keyPart = p2Key;
       }
 
       let label: string | null = null;

@@ -172,6 +172,8 @@ export function createInitialGameState(
     activeOrder: null,
     highlightedPrompt: null,
     p2HighlightedPrompt: null,
+    p1InputDevice: 'keyboard',
+    p2InputDevice: 'keyboard',
     nextCustomerDelay: level.customerInitialDelaySec,
     nextCustomerNumber: 1,
     feedbacks: [],
@@ -238,8 +240,21 @@ function isPositionBlockedForChef(
 }
 
 function moveChef(state: GameState, chef: ChefEntity, dt: number, input: InputState): void {
-  const sx = (input.right ? 1 : 0) - (input.left ? 1 : 0);
-  const sy = (input.down ? 1 : 0) - (input.up ? 1 : 0);
+  const keySx = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+  const keySy = (input.down ? 1 : 0) - (input.up ? 1 : 0);
+  const ax = input.analogX ?? 0;
+  const ay = input.analogY ?? 0;
+
+  let sx = keySx;
+  let sy = keySy;
+  let speedScale = 1.0;
+
+  if (keySx === 0 && keySy === 0 && (ax !== 0 || ay !== 0)) {
+    sx = ax;
+    sy = ay;
+    const mag = Math.min(1, Math.hypot(ax, ay));
+    speedScale = Math.min(1, mag / 0.85);
+  }
 
   if (sx === 0 && sy === 0) {
     chef.isMoving = false;
@@ -247,8 +262,8 @@ function moveChef(state: GameState, chef: ChefEntity, dt: number, input: InputSt
   }
 
   const vel = screenInputToGridVelocity(sx, sy);
-  const stepX = vel.x * GAME_CONFIG.CHEF_SPEED * dt;
-  const stepY = vel.y * GAME_CONFIG.CHEF_SPEED * dt;
+  const stepX = vel.x * GAME_CONFIG.CHEF_SPEED * speedScale * dt;
+  const stepY = vel.y * GAME_CONFIG.CHEF_SPEED * speedScale * dt;
 
   chef.facing = gridVectorToFacing(stepX, stepY, chef.facing);
 
@@ -266,17 +281,28 @@ function moveChef(state: GameState, chef: ChefEntity, dt: number, input: InputSt
 
   chef.isMoving = moved;
   if (moved) {
-    chef.animTimer += dt * 8.5;
+    chef.animTimer += dt * 8.5 * Math.max(0.45, speedScale);
   }
+}
+
+export function getPlayerKeyHint(state: GameState, player: 1 | 2): string {
+  if (player === 2) {
+    return state.p2InputDevice === 'gamepad' ? 'A' : 'O';
+  }
+  return state.p1InputDevice === 'gamepad' ? 'A' : 'E';
 }
 
 function refreshPlayerPrompts(state: GameState): void {
   const p1Chef = state.chefs[state.activeChefIndex];
-  state.highlightedPrompt = p1Chef ? findBestStationPrompt(state, p1Chef, 'E') : null;
+  state.highlightedPrompt = p1Chef
+    ? findBestStationPrompt(state, p1Chef, getPlayerKeyHint(state, 1))
+    : null;
 
   if (state.gameMode === 'LOCAL_COOP' && state.p2ActiveChefIndex !== null) {
     const p2Chef = state.chefs[state.p2ActiveChefIndex];
-    state.p2HighlightedPrompt = p2Chef ? findBestStationPrompt(state, p2Chef, 'O') : null;
+    state.p2HighlightedPrompt = p2Chef
+      ? findBestStationPrompt(state, p2Chef, getPlayerKeyHint(state, 2))
+      : null;
   } else {
     state.p2HighlightedPrompt = null;
   }
@@ -440,7 +466,7 @@ function makePrompt(
   station: StationEntity,
   actionLabel: string,
   canPerform: boolean,
-  keyHint: 'E' | 'O' = 'E',
+  keyHint = 'E',
 ): InteractionPrompt {
   return {
     targetKind: 'STATION',
@@ -457,7 +483,7 @@ function getStationPrompt(
   state: GameState,
   station: StationEntity,
   chef: ChefEntity,
-  keyHint: 'E' | 'O' = 'E',
+  keyHint = 'E',
 ): InteractionPrompt {
   const holding = chef.holding;
   const stationPizza = station.pizza;
@@ -739,7 +765,7 @@ function findBestFloorItem(
 function findBestStationPrompt(
   state: GameState,
   chef: ChefEntity,
-  keyHint: 'E' | 'O' = 'E',
+  keyHint = 'E',
 ): InteractionPrompt | null {
   const faceVec = facingToGridUnit(chef.facing);
   const probe: GridPoint = {
@@ -869,8 +895,10 @@ export function handleChefInteract(state: GameState, chefIndex = state.activeChe
   const chef = state.chefs[chefIndex];
   if (!chef) return;
 
-  const keyHint: 'E' | 'O' =
-    state.gameMode === 'LOCAL_COOP' && chefIndex === state.p2ActiveChefIndex ? 'O' : 'E';
+  const keyHint = getPlayerKeyHint(
+    state,
+    state.gameMode === 'LOCAL_COOP' && chefIndex === state.p2ActiveChefIndex ? 2 : 1,
+  );
   const prompt = findBestStationPrompt(state, chef, keyHint);
   if (!prompt) return;
 
@@ -2576,7 +2604,7 @@ export function updateGameState(
   const activeChef = state.chefs[state.activeChefIndex];
   if (activeChef) {
     moveChef(state, activeChef, dt, input);
-    state.highlightedPrompt = findBestStationPrompt(state, activeChef, 'E');
+    state.highlightedPrompt = findBestStationPrompt(state, activeChef, getPlayerKeyHint(state, 1));
   }
   if (p2Idx !== null && state.chefs[p2Idx]) {
     const p2Chef = state.chefs[p2Idx];
@@ -2586,7 +2614,7 @@ export function updateGameState(
       dt,
       p2Input ?? {up: false, down: false, left: false, right: false},
     );
-    state.p2HighlightedPrompt = findBestStationPrompt(state, p2Chef, 'O');
+    state.p2HighlightedPrompt = findBestStationPrompt(state, p2Chef, getPlayerKeyHint(state, 2));
   } else {
     state.p2HighlightedPrompt = null;
   }

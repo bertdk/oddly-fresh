@@ -15,6 +15,7 @@ import {
   saveCampaignProgress,
 } from './game/campaign';
 import {ISO_CONFIG} from './game/config';
+import {GamepadManager, mergeMovementInputs} from './game/gamepad';
 import {getLevelConfig} from './game/levels';
 import {
   createInitialGameState,
@@ -25,7 +26,14 @@ import {
   switchActiveChef,
   updateGameState,
 } from './game/simulation';
-import {CampaignProgress, GameMode, GameState, InputState, LevelId} from './game/types';
+import {
+  CampaignProgress,
+  GameMode,
+  GameState,
+  InputDevice,
+  InputState,
+  LevelId,
+} from './game/types';
 import {renderGameCanvas} from './render/canvasRenderer';
 
 interface HudSnapshot {
@@ -156,6 +164,10 @@ export default function App() {
   );
   const p1InputRef = useRef<InputState>({up: false, down: false, left: false, right: false});
   const p2InputRef = useRef<InputState>({up: false, down: false, left: false, right: false});
+  const gamepadManagerRef = useRef<GamepadManager>(new GamepadManager());
+  const lastP1DeviceRef = useRef<InputDevice>('keyboard');
+  const lastP2DeviceRef = useRef<InputDevice>('keyboard');
+  const menuGraceTimerRef = useRef<number>(0);
 
   const [hud, setHud] = useState<HudSnapshot>(() => extractHudSnapshot(gameStateRef.current));
   const [sessionKey, setSessionKey] = useState(0);
@@ -341,6 +353,19 @@ export default function App() {
     [syncHud],
   );
 
+  const menuCallbacksRef = useRef({
+    handleTogglePause,
+    handleOpenLevelSelect,
+    handleReturnToTitle,
+    hasMultipleLevelsAvailable,
+  });
+  menuCallbacksRef.current = {
+    handleTogglePause,
+    handleOpenLevelSelect,
+    handleReturnToTitle,
+    hasMultipleLevelsAvailable,
+  };
+
   // Keyboard controls (Single Player + Local 2-Player Co-op)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -348,47 +373,70 @@ export default function App() {
       const state = gameStateRef.current;
       const isCoop = state.gameMode === 'LOCAL_COOP';
 
+      const markP1Keyboard = () => {
+        lastP1DeviceRef.current = 'keyboard';
+        state.p1InputDevice = 'keyboard';
+      };
+      const markP2Keyboard = () => {
+        lastP2DeviceRef.current = 'keyboard';
+        state.p2InputDevice = 'keyboard';
+      };
+
       if (code === 'KeyW' || (!isCoop && code === 'ArrowUp')) {
+        markP1Keyboard();
         p1InputRef.current.up = true;
       } else if (code === 'KeyS' || (!isCoop && code === 'ArrowDown')) {
+        markP1Keyboard();
         p1InputRef.current.down = true;
       } else if (code === 'KeyA' || (!isCoop && code === 'ArrowLeft')) {
+        markP1Keyboard();
         p1InputRef.current.left = true;
       } else if (code === 'KeyD' || (!isCoop && code === 'ArrowRight')) {
+        markP1Keyboard();
         p1InputRef.current.right = true;
       } else if (code === 'KeyI') {
+        markP2Keyboard();
         p2InputRef.current.up = true;
       } else if (code === 'KeyK') {
+        markP2Keyboard();
         p2InputRef.current.down = true;
       } else if (code === 'KeyJ') {
+        markP2Keyboard();
         p2InputRef.current.left = true;
       } else if (code === 'KeyL') {
+        markP2Keyboard();
         p2InputRef.current.right = true;
       } else if (!isCoop && (code === 'Digit1' || code === 'Numpad1')) {
+        markP1Keyboard();
         if (!e.repeat && state.phase === 'PLAYING') {
           handleSelectChef(0);
         }
       } else if (!isCoop && (code === 'Digit2' || code === 'Numpad2')) {
+        markP1Keyboard();
         if (!e.repeat && state.phase === 'PLAYING') {
           handleSelectChef(1);
         }
       } else if (!isCoop && (code === 'Digit3' || code === 'Numpad3')) {
+        markP1Keyboard();
         if (!e.repeat && state.phase === 'PLAYING') {
           handleSelectChef(2);
         }
       } else if (isCoop && code === 'KeyQ') {
+        markP1Keyboard();
         if (!e.repeat && state.phase === 'PLAYING') {
           if (swapPlayerChef(state, 1)) {
             syncHud();
           }
         }
       } else if (isCoop && code === 'KeyU') {
+        markP2Keyboard();
         if (!e.repeat && state.phase === 'PLAYING') {
           if (swapPlayerChef(state, 2)) {
             syncHud();
           }
         }
       } else if (code === 'KeyE' || (!isCoop && code === 'Space')) {
+        markP1Keyboard();
         if (state.phase === 'PLAYING') {
           e.preventDefault();
           if (!e.repeat) {
@@ -397,6 +445,7 @@ export default function App() {
           }
         }
       } else if (isCoop && code === 'KeyO') {
+        markP2Keyboard();
         if (state.phase === 'PLAYING') {
           e.preventDefault();
           if (!e.repeat && state.p2ActiveChefIndex !== null) {
@@ -448,14 +497,18 @@ export default function App() {
   useEffect(() => {
     soundManager.preloadLoops();
     syncAudioLoops(0);
-    const handleUnlock = () => {
+    const handlePointerUnlock = () => {
+      delete document.documentElement.dataset.gamepadNav;
       soundManager.unlock();
     };
-    window.addEventListener('pointerdown', handleUnlock);
-    window.addEventListener('keydown', handleUnlock);
+    const handleKeyUnlock = () => {
+      soundManager.unlock();
+    };
+    window.addEventListener('pointerdown', handlePointerUnlock);
+    window.addEventListener('keydown', handleKeyUnlock);
     return () => {
-      window.removeEventListener('pointerdown', handleUnlock);
-      window.removeEventListener('keydown', handleUnlock);
+      window.removeEventListener('pointerdown', handlePointerUnlock);
+      window.removeEventListener('keydown', handleKeyUnlock);
       soundManager.stopAllLoops();
     };
   }, [syncAudioLoops]);
@@ -465,15 +518,185 @@ export default function App() {
     let rafId = 0;
     let lastTime = performance.now();
     let hudAccumulator = 0;
+    let lastObservedPhase = gameStateRef.current.phase;
+
+    const getOverlayButtons = (): HTMLButtonElement[] => {
+      const overlay = document.querySelector('[data-menu-overlay="true"]');
+      if (!overlay) return [];
+      return Array.from(overlay.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'));
+    };
+
+    const focusDefaultButton = (buttons: HTMLButtonElement[]): HTMLButtonElement | null => {
+      if (buttons.length === 0) return null;
+      const defaultBtn =
+        buttons.find((btn) => btn.dataset.gamepadDefault === 'true') ?? buttons[0];
+      defaultBtn.focus();
+      return defaultBtn;
+    };
+
+    const navigateMenuOverlay = (direction: -1 | 1) => {
+      const buttons = getOverlayButtons();
+      if (buttons.length === 0) return;
+      document.documentElement.dataset.gamepadNav = 'true';
+      const active = document.activeElement as HTMLButtonElement | null;
+      const currentIdx = active ? buttons.indexOf(active) : -1;
+      if (currentIdx === -1) {
+        focusDefaultButton(buttons);
+        return;
+      }
+      const nextIdx = (currentIdx + direction + buttons.length) % buttons.length;
+      buttons[nextIdx].focus();
+    };
+
+    const activateMenuOverlay = () => {
+      const buttons = getOverlayButtons();
+      if (buttons.length === 0) return;
+      document.documentElement.dataset.gamepadNav = 'true';
+      const active = document.activeElement as HTMLButtonElement | null;
+      if (active && buttons.includes(active)) {
+        active.click();
+        return;
+      }
+      const target = focusDefaultButton(buttons);
+      target?.click();
+    };
 
     const tick = (now: number) => {
       const dt = (now - lastTime) / 1000;
       lastTime = now;
+      const pollDt = Math.min(Math.max(dt, 0), 0.1);
 
       const state = gameStateRef.current;
+      if (state.phase !== lastObservedPhase) {
+        lastObservedPhase = state.phase;
+        menuGraceTimerRef.current = 0.25;
+      }
       const prevPhase = state.phase;
 
-      updateGameState(state, dt, p1InputRef.current, p2InputRef.current);
+      // Poll Xbox / standard gamepads
+      const gp = gamepadManagerRef.current.poll(pollDt);
+      if (gp.p1.anyButtonJustPressed || gp.p2.anyButtonJustPressed) {
+        soundManager.unlock();
+      }
+      if (gp.p1.isActive) {
+        lastP1DeviceRef.current = 'gamepad';
+      }
+      if (gp.p2.isActive) {
+        lastP2DeviceRef.current = 'gamepad';
+      }
+      state.p1InputDevice = lastP1DeviceRef.current;
+      state.p2InputDevice = lastP2DeviceRef.current;
+
+      let forceHudSync = false;
+      const pausePressed = gp.p1.pausePressed || gp.p2.pausePressed;
+
+      if (pausePressed && (state.phase === 'PLAYING' || state.phase === 'PAUSED')) {
+        if (state.phase === 'PLAYING' || menuGraceTimerRef.current <= 0) {
+          menuCallbacksRef.current.handleTogglePause();
+          lastObservedPhase = state.phase;
+          menuGraceTimerRef.current = 0.25;
+        }
+      }
+
+      if (state.phase === 'PLAYING') {
+        if (gp.p1.interactPressed) {
+          handleChefInteract(state, state.activeChefIndex);
+          forceHudSync = true;
+        }
+        if (gp.p1.switchNextPressed) {
+          if (state.gameMode === 'LOCAL_COOP') {
+            if (swapPlayerChef(state, 1)) forceHudSync = true;
+          } else if (
+            switchActiveChef(state, (state.activeChefIndex + 1) % state.chefs.length)
+          ) {
+            forceHudSync = true;
+          }
+        }
+        if (gp.p1.switchPrevPressed) {
+          if (state.gameMode === 'LOCAL_COOP') {
+            if (swapPlayerChef(state, 1)) forceHudSync = true;
+          } else if (
+            switchActiveChef(
+              state,
+              (state.activeChefIndex + state.chefs.length - 1) % state.chefs.length,
+            )
+          ) {
+            forceHudSync = true;
+          }
+        }
+
+        if (state.gameMode === 'LOCAL_COOP' && state.p2ActiveChefIndex !== null) {
+          if (gp.p2.interactPressed) {
+            handleChefInteract(state, state.p2ActiveChefIndex);
+            forceHudSync = true;
+          }
+          if (gp.p2.switchNextPressed || gp.p2.switchPrevPressed) {
+            if (swapPlayerChef(state, 2)) forceHudSync = true;
+          }
+        }
+
+        updateGameState(
+          state,
+          dt,
+          mergeMovementInputs(p1InputRef.current, gp.p1.move),
+          mergeMovementInputs(p2InputRef.current, gp.p2.move),
+        );
+      } else {
+        updateGameState(state, dt, p1InputRef.current, p2InputRef.current);
+
+        if (menuGraceTimerRef.current > 0) {
+          menuGraceTimerRef.current = Math.max(0, menuGraceTimerRef.current - pollDt);
+        } else {
+          const navPrev =
+            gp.p1.navUpPressed ||
+            gp.p1.navLeftPressed ||
+            gp.p2.navUpPressed ||
+            gp.p2.navLeftPressed;
+          const navNext =
+            gp.p1.navDownPressed ||
+            gp.p1.navRightPressed ||
+            gp.p2.navDownPressed ||
+            gp.p2.navRightPressed;
+          const confirm = gp.p1.confirmPressed || gp.p2.confirmPressed;
+          const back = gp.p1.backPressed || gp.p2.backPressed;
+
+          if (gp.p1.isActive || gp.p2.isActive) {
+            document.documentElement.dataset.gamepadNav = 'true';
+            const buttons = getOverlayButtons();
+            const active = document.activeElement as HTMLButtonElement | null;
+            if (buttons.length > 0 && (!active || !buttons.includes(active))) {
+              focusDefaultButton(buttons);
+            }
+          }
+
+          if (navPrev) {
+            navigateMenuOverlay(-1);
+          } else if (navNext) {
+            navigateMenuOverlay(1);
+          }
+
+          if (confirm) {
+            activateMenuOverlay();
+          } else if (back) {
+            if (state.phase === 'PAUSED') {
+              menuCallbacksRef.current.handleTogglePause();
+            } else if (state.phase === 'LEVEL_SELECT') {
+              menuCallbacksRef.current.handleReturnToTitle();
+            } else if (state.phase === 'SHIFT_RESULTS') {
+              if (menuCallbacksRef.current.hasMultipleLevelsAvailable) {
+                menuCallbacksRef.current.handleOpenLevelSelect();
+              } else {
+                menuCallbacksRef.current.handleReturnToTitle();
+              }
+            }
+          }
+        }
+      }
+
+      if (state.phase !== prevPhase) {
+        lastObservedPhase = state.phase;
+        menuGraceTimerRef.current = 0.25;
+      }
 
       // Persist campaign completion when winning a level
       if (
@@ -509,9 +732,9 @@ export default function App() {
         }
       }
 
-      // Throttle React HUD snapshots (~12 Hz + immediate on phase transitions)
+      // Throttle React HUD snapshots (~12 Hz + immediate on phase transitions/controller actions)
       hudAccumulator += dt;
-      if (hudAccumulator >= 0.08 || state.phase !== prevPhase) {
+      if (hudAccumulator >= 0.08 || state.phase !== prevPhase || forceHudSync) {
         hudAccumulator = 0;
         setHud(extractHudSnapshot(state));
       }
@@ -582,10 +805,15 @@ export default function App() {
           )}
 
           {hud.phase === 'PAUSED' && (
-            <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#1c1311]/75 backdrop-blur-[1px] p-4">
+            <div
+              data-menu-overlay="true"
+              className="absolute inset-0 z-20 flex items-center justify-center bg-[#1c1311]/75 backdrop-blur-[1px] p-4"
+            >
               <div className="bg-[#281b17] border-2 border-[#4d352c] p-5 text-center w-80 max-h-[calc(100vh-2rem)] overflow-y-auto shadow-2xl">
                 <h2 className="font-pixel text-2xl font-bold mb-1.5">Shift Paused</h2>
-                <p className="text-xs text-[#c9b097] mb-3.5">Press P or Escape to resume.</p>
+                <p className="text-xs text-[#c9b097] mb-3.5">
+                  Press P, Escape, or Menu to resume.
+                </p>
 
                 <div className="mb-3 p-3 bg-[#1e1411] border border-[#422c24] text-left">
                   <div className="text-[10px] font-mono-tabular uppercase tracking-wider text-[#a98e77] mb-2">
@@ -621,42 +849,56 @@ export default function App() {
 
                 <div className="mb-3 p-3 bg-[#1e1411] border border-[#422c24] text-left">
                   <div className="text-[10px] font-mono-tabular uppercase tracking-wider text-[#a98e77] mb-2">
-                    Controls
+                    Controls (Keyboard / Xbox)
                   </div>
                   {hud.gameMode === 'SINGLE_PLAYER' ? (
                     <div className="space-y-1.5 text-xs">
                       <div className="flex items-center justify-between gap-3">
                         <span className="text-[#c9b097]">Move</span>
-                        <span className="font-mono-tabular font-semibold text-[#fdf6e9]">WASD / Arrows</span>
+                        <span className="font-mono-tabular font-semibold text-[#fdf6e9]">
+                          WASD / L-Stick
+                        </span>
                       </div>
                       <div className="flex items-center justify-between gap-3">
                         <span className="text-[#c9b097]">Interact</span>
-                        <span className="font-mono-tabular font-semibold text-[#fdf6e9]">E / Space</span>
+                        <span className="font-mono-tabular font-semibold text-[#fdf6e9]">
+                          E / Space / A
+                        </span>
                       </div>
                       <div className="flex items-center justify-between gap-3">
                         <span className="text-[#c9b097]">Switch Chef</span>
-                        <span className="font-mono-tabular font-semibold text-[#fdf6e9]">1 / 2 / 3</span>
+                        <span className="font-mono-tabular font-semibold text-[#fdf6e9]">
+                          1-3 / LB·RB·X
+                        </span>
                       </div>
                       <div className="flex items-center justify-between gap-3">
                         <span className="text-[#c9b097]">Pause</span>
-                        <span className="font-mono-tabular font-semibold text-[#fdf6e9]">P / Esc</span>
+                        <span className="font-mono-tabular font-semibold text-[#fdf6e9]">
+                          P / Esc / Menu
+                        </span>
                       </div>
                     </div>
                   ) : (
                     <div className="space-y-1.5 text-xs">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-[#ffd43b] font-semibold">P1 ({hud.p1ChefName})</span>
-                        <span className="font-mono-tabular text-[#fdf6e9]">WASD · Q · E</span>
+                        <span className="font-mono-tabular text-[#fdf6e9] text-right">
+                          WASD·Q·E / Pad 1 (A·RB)
+                        </span>
                       </div>
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-[#38bdf8] font-semibold">
                           P2 ({hud.p2ChefName ?? '—'})
                         </span>
-                        <span className="font-mono-tabular text-[#fdf6e9]">IJKL · U · O</span>
+                        <span className="font-mono-tabular text-[#fdf6e9] text-right">
+                          IJKL·U·O / Pad 2 (A·RB)
+                        </span>
                       </div>
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-[#c9b097]">Pause</span>
-                        <span className="font-mono-tabular font-semibold text-[#fdf6e9]">P / Esc</span>
+                        <span className="font-mono-tabular font-semibold text-[#fdf6e9]">
+                          P / Esc / Menu
+                        </span>
                       </div>
                     </div>
                   )}
@@ -710,6 +952,7 @@ export default function App() {
                 <div className="flex flex-col gap-2.5">
                   <button
                     type="button"
+                    data-gamepad-default="true"
                     onClick={handleTogglePause}
                     className="w-full py-2 px-4 bg-[#c83728] hover:bg-[#d94434] text-[#fdf6e9] font-pixel text-base font-semibold border border-[#8f2217] cursor-pointer"
                   >

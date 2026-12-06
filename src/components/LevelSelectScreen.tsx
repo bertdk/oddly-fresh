@@ -32,7 +32,10 @@ export function LevelSelectScreen({
   const activeLevelId: LevelId = selectedUnlocked ? selectedLevelId : 1;
 
   return (
-    <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#1c1311]/82 backdrop-blur-[2px] p-4">
+    <div
+      data-menu-overlay="true"
+      className="absolute inset-0 z-20 flex items-center justify-center bg-[#1c1311]/82 backdrop-blur-[2px] p-4"
+    >
       <div className="w-full max-w-2xl max-h-[calc(100vh-2rem)] overflow-y-auto bg-[#281b17] border-2 border-[#4d352c] shadow-2xl p-6 text-[#fdf6e9]">
         <div className="flex items-center justify-between gap-3 mb-5">
           <div>
@@ -128,6 +131,7 @@ export function LevelSelectScreen({
 
         <button
           type="button"
+          data-gamepad-default="true"
           onClick={() => onStartLevel(activeLevelId)}
           className="w-full flex items-center justify-center gap-2 bg-[#c83728] hover:bg-[#d94434] active:translate-y-px text-[#fdf6e9] font-pixel text-lg font-semibold py-3 px-5 border border-[#8f2217] transition-colors cursor-pointer"
         >

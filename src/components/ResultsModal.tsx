@@ -34,7 +34,10 @@ export function ResultsModal({
   const campaignCompleted = levelWon && !hasNextLevel;
 
   return (
-    <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#1c1311]/85 backdrop-blur-[2px] p-6">
+    <div
+      data-menu-overlay="true"
+      className="absolute inset-0 z-30 flex items-center justify-center bg-[#1c1311]/85 backdrop-blur-[2px] p-6"
+    >
       <div
         className={`w-full max-w-md bg-[#281b17] border-2 shadow-2xl p-7 text-[#fdf6e9] ${
           isDiscovered ? 'border-[#b83227]' : levelWon ? 'border-[#4ca65f]' : 'border-[#4d352c]'
@@ -106,6 +109,7 @@ export function ResultsModal({
           {levelWon && hasNextLevel && onNextLevel && (
             <button
               type="button"
+              data-gamepad-default="true"
               onClick={onNextLevel}
               className="w-full flex items-center justify-center gap-2 bg-[#c83728] hover:bg-[#d94434] text-[#fdf6e9] font-pixel text-base font-semibold py-2.5 px-4 border border-[#8f2217] transition-colors cursor-pointer"
             >
@@ -117,6 +121,7 @@ export function ResultsModal({
           <div className="flex flex-col sm:flex-row gap-2.5">
             <button
               type="button"
+              data-gamepad-default={!(levelWon && hasNextLevel && onNextLevel) ? 'true' : undefined}
               onClick={onRestart}
               className={`flex-1 flex items-center justify-center gap-2 font-pixel text-base font-semibold py-2.5 px-4 border transition-colors cursor-pointer ${
                 levelWon && hasNextLevel

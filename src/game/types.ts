@@ -318,11 +318,15 @@ export type SoundEvent =
   | 'INSPECTOR_DISCOVERY'
   | 'BUMP';
 
+export type InputDevice = 'keyboard' | 'gamepad';
+
 export interface InputState {
   up: boolean;
   down: boolean;
   left: boolean;
   right: boolean;
+  analogX?: number;
+  analogY?: number;
 }
 
 export interface ShiftStats {
@@ -373,6 +377,8 @@ export interface GameState {
   activeOrder: OrderTicket | null;
   highlightedPrompt: InteractionPrompt | null;
   p2HighlightedPrompt: InteractionPrompt | null;
+  p1InputDevice: InputDevice;
+  p2InputDevice: InputDevice;
   nextCustomerDelay: number;
   nextCustomerNumber: number;
   feedbacks: FloatingFeedback[];
