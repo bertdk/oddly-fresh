@@ -56,6 +56,7 @@ export interface LevelConfig {
   customerRespawnDelaySec: number;
   customerHungerRate: number;
   allowedRecipes: string[];
+  initialRecipeSequence?: string[];
   recipeProbabilities: Array<{recipeId: string; weight: number}>;
   startingCrates: Record<CrateIngredient, number>;
   startingContainerCount: Record<ContainerType, number>;
@@ -443,6 +444,7 @@ const LEVEL_2_CONFIG: LevelConfig = {
   customerRespawnDelaySec: 2.0,
   customerHungerRate: 2.35,
   allowedRecipes: ['margherita', 'meat_pizza', 'sausage_pizza'],
+  initialRecipeSequence: ['meat_pizza', 'margherita', 'sausage_pizza'],
   recipeProbabilities: [
     {recipeId: 'margherita', weight: 0.35},
     {recipeId: 'meat_pizza', weight: 0.35},

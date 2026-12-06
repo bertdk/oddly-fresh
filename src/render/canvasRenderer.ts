@@ -8,6 +8,11 @@ import {GAME_CONFIG, ISO_CONFIG} from '../game/config';
 import {gridToScreen, isoDepth} from '../game/isometric';
 import {getLevelConfig} from '../game/levels';
 import {
+  drawEmptyStockSlash,
+  drawPixelDirectionalArrow,
+  getActiveTutorialGuidance,
+} from '../game/tutorial';
+import {
   CarriedItem,
   ChefEntity,
   CustomerEntity,
@@ -995,6 +1000,12 @@ export function renderGameCanvas(ctx: CanvasRenderingContext2D, state: GameState
               }
             }
           }
+          const isDoughEmpty =
+            state.containerStorages.bag.containers.length === 0 ||
+            state.containerStorages.bag.containers.every((cnt) => cnt.fill === 0);
+          if (isDoughEmpty) {
+            drawEmptyStockSlash(c, center.x, center.y, 'left');
+          }
         }
 
         // Render physical Glass Sauce Bottles (up to 9 stocked on rack, fullest drawn in front)
@@ -1024,6 +1035,12 @@ export function renderGameCanvas(ctx: CanvasRenderingContext2D, state: GameState
                 );
               }
             }
+          }
+          const isSauceEmpty =
+            state.containerStorages.bottle.containers.length === 0 ||
+            state.containerStorages.bottle.containers.every((cnt) => cnt.fill === 0);
+          if (isSauceEmpty) {
+            drawEmptyStockSlash(c, center.x, center.y, 'left');
           }
         }
 
@@ -1080,6 +1097,11 @@ export function renderGameCanvas(ctx: CanvasRenderingContext2D, state: GameState
                 );
               }
             }
+          }
+
+          if (count === 0) {
+            const face = station.type === 'CHEESE_CRATE' ? 'left' : 'right';
+            drawEmptyStockSlash(c, center.x, center.y, face);
           }
         }
 
@@ -1544,6 +1566,10 @@ export function renderGameCanvas(ctx: CanvasRenderingContext2D, state: GameState
 
   // 6. Floating Key Prompts over Highlighted Targets (P1 [E] gold, P2 [O] cyan)
   if (state.phase === 'PLAYING') {
+    const guidance = getActiveTutorialGuidance(state);
+    const guidanceStationId = guidance?.stationId;
+    const guidanceFloorItemId = guidance?.floorItemId;
+
     const p1Prompt = state.highlightedPrompt?.canPerform ? state.highlightedPrompt : null;
     const p2Prompt =
       state.gameMode === 'LOCAL_COOP' && state.p2HighlightedPrompt?.canPerform
@@ -1563,6 +1589,14 @@ export function renderGameCanvas(ctx: CanvasRenderingContext2D, state: GameState
       bgColor: string,
       dx: number,
     ) => {
+      // If this prompt's target is currently handled by the tutorial arrow/badge, skip here
+      if (
+        (guidanceStationId && p.targetKind === 'STATION' && p.stationId === guidanceStationId) ||
+        (guidanceFloorItemId && p.targetKind === 'FLOOR_ITEM' && p.floorItemId === guidanceFloorItemId)
+      ) {
+        return;
+      }
+
       if (p.targetKind === 'STATION') {
         const isMachine =
           p.stationType === 'PIZZA_OVEN' ||
@@ -1640,6 +1674,51 @@ export function renderGameCanvas(ctx: CanvasRenderingContext2D, state: GameState
     ctx.lineWidth = isCritical ? 7 : 4;
     ctx.strokeRect(2, 2, ISO_CONFIG.CANVAS_W - 4, ISO_CONFIG.CANVAS_H - 4);
     ctx.restore();
+  }
+
+  // 10. Contextual visual tutorial guidance (one arrow at a time with optional text & appended interaction key)
+  if (state.phase === 'PLAYING') {
+    const guidance = getActiveTutorialGuidance(state);
+    if (guidance) {
+      const p1Ready = Boolean(
+        state.highlightedPrompt?.canPerform &&
+          ((guidance.stationId && state.highlightedPrompt.stationId === guidance.stationId) ||
+            (guidance.floorItemId && state.highlightedPrompt.floorItemId === guidance.floorItemId)),
+      );
+      const p2Ready = Boolean(
+        state.gameMode === 'LOCAL_COOP' &&
+          state.p2HighlightedPrompt?.canPerform &&
+          ((guidance.stationId && state.p2HighlightedPrompt.stationId === guidance.stationId) ||
+            (guidance.floorItemId && state.p2HighlightedPrompt.floorItemId === guidance.floorItemId)),
+      );
+
+      let keyPart = '';
+      if (p1Ready && p2Ready) {
+        keyPart = '[E] [O]';
+      } else if (p1Ready) {
+        keyPart = `[${state.highlightedPrompt?.keyHint ?? 'E'}]`;
+      } else if (p2Ready) {
+        keyPart = `[${state.p2HighlightedPrompt?.keyHint ?? 'O'}]`;
+      }
+
+      let label: string | null = null;
+      if (guidance.text && keyPart) {
+        label = `${guidance.text} ${keyPart}`;
+      } else if (guidance.text) {
+        label = guidance.text;
+      } else if (keyPart) {
+        label = keyPart;
+      }
+
+      drawPixelDirectionalArrow(
+        ctx,
+        guidance.screenX,
+        guidance.screenY,
+        state.elapsedTime,
+        guidance.isThreat,
+        label,
+      );
+    }
   }
 }
 

@@ -23,6 +23,7 @@ interface GameHudTopProps {
   grinder: GrinderState;
   inspector: InspectorEntity;
   inspectorEnabled: boolean;
+  highlightInspectorHud?: boolean;
   elapsedTime: number;
   ovenStation: StationEntity | null;
   muted: boolean;
@@ -51,6 +52,7 @@ export function GameHudTop({
   grinder,
   inspector,
   inspectorEnabled,
+  highlightInspectorHud,
   elapsedTime,
   ovenStation,
   muted,
@@ -176,7 +178,13 @@ export function GameHudTop({
                   </div>
                 </>
               ) : (
-                <div className="flex flex-col gap-1.5">
+                <div
+                  className={`flex flex-col gap-1.5 p-1 -m-1 transition-all ${
+                    highlightInspectorHud
+                      ? 'border border-[#ffd43b] bg-[#ffd43b]/15 shadow-[0_0_12px_rgba(255,212,59,0.5)] animate-pulse'
+                      : ''
+                  }`}
+                >
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[11px] text-[#a98e77]">Inspector</span>
                     <span

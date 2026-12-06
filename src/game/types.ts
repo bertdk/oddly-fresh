@@ -307,15 +307,10 @@ export interface InteractionPrompt {
 export type SoundEvent =
   | 'PREP_STEP'
   | 'PICK_UP'
-  | 'OVEN_START'
-  | 'OVEN_READY'
   | 'SERVE_PIZZA'
   | 'CUSTOMER_ORDER'
   | 'CASH_PAY'
   | 'CUSTOMER_STARVED'
-  | 'CUSTOMER_IMPATIENT'
-  | 'GRINDER_START'
-  | 'GRINDER_DONE'
   | 'SHIFT_END'
   | 'SWITCH_CHEF'
   | 'INSPECTOR_ARRIVE'
@@ -341,12 +336,27 @@ export interface ShiftStats {
   shiftDurationSec: number;
 }
 
+export interface TutorialState {
+  visitedPrepTable: boolean;
+  firstPizzaServed: boolean;
+  replenishmentIntroduced: boolean;
+  replenishmentGrinderInteracted: boolean;
+  replenishmentDoughCollected: boolean;
+  replenishmentSauceCollected: boolean;
+  introducedMeatStorage: boolean;
+  introducedSausageStorage: boolean;
+  firstNonMargheritaServed: boolean;
+  introducedInspector: boolean;
+  inspectorIntroTimer: number;
+}
+
 export interface GameState {
   phase: GamePhase;
   gameMode: GameMode;
   levelId: LevelId;
   shiftOutcome: ShiftOutcome;
   stats: ShiftStats;
+  tutorialState: TutorialState;
   crates: Record<CrateIngredient, CrateStorageState>;
   containerStorages: Record<ContainerType, ContainerStorageState>;
   grinderOutput: GrinderOutputState;
@@ -368,6 +378,7 @@ export interface GameState {
   feedbacks: FloatingFeedback[];
   particles: SteamParticle[];
   pendingSounds: SoundEvent[];
+  shiftEndingSoundTriggered: boolean;
   statusHint: string | null;
   statusHintTimer: number;
   elapsedTime: number;

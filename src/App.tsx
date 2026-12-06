@@ -42,6 +42,7 @@ interface HudSnapshot {
   grinder: GameState['grinder'];
   inspector: GameState['inspector'];
   inspectorEnabled: boolean;
+  highlightInspectorHud: boolean;
   bgmIndex: number;
   elapsedTime: number;
   activeOrders: OrderTicketSnapshot[];
@@ -124,6 +125,11 @@ function extractHudSnapshot(state: GameState): HudSnapshot {
     grinder: {...state.grinder},
     inspector: {...state.inspector},
     inspectorEnabled: state.inspectorEnabled,
+    highlightInspectorHud:
+      state.levelId === 3 &&
+      state.inspectorEnabled &&
+      state.inspector.hasArrived &&
+      (state.tutorialState.inspectorIntroTimer > 0 || state.inspector.suspiciousAlertTimer > 0),
     bgmIndex: soundManager.getBgmIndex(),
     elapsedTime: state.elapsedTime,
     activeOrders,
@@ -532,6 +538,7 @@ export default function App() {
         grinder={hud.grinder}
         inspector={hud.inspector}
         inspectorEnabled={hud.inspectorEnabled}
+        highlightInspectorHud={hud.highlightInspectorHud}
         elapsedTime={hud.elapsedTime}
         ovenStation={hud.ovenStation}
         muted={muted}

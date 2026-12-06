@@ -20,6 +20,61 @@ const MACHINE_AUDIO_PATHS = {
 
 type MachineLoopKey = keyof typeof MACHINE_AUDIO_PATHS;
 
+const SFX_AUDIO_PATHS = {
+  cashRegister: '/assets/aistudio/cash-register.mp3',
+  takeItem: '/assets/aistudio/take-item.mp3',
+  newOrder: '/assets/aistudio/new-order.mp3',
+  putItem: '/assets/aistudio/put-item.wav',
+  switchCharacter: '/assets/aistudio/switch-character.wav',
+  last5Sec: '/assets/aistudio/last-5-sec.wav',
+} as const;
+
+type SfxKey = keyof typeof SFX_AUDIO_PATHS;
+
+class SfxPool {
+  private pool: HTMLAudioElement[] = [];
+  private index = 0;
+  private defaultVolume: number;
+
+  constructor(src: string, defaultVolume = 0.7, poolSize = 5) {
+    this.defaultVolume = defaultVolume;
+    if (typeof window !== 'undefined' && typeof Audio !== 'undefined') {
+      for (let i = 0; i < poolSize; i++) {
+        const audio = new Audio(src);
+        audio.preload = 'auto';
+        this.pool.push(audio);
+      }
+    }
+  }
+
+  public play(volumeScale = 1.0): void {
+    if (this.pool.length === 0) return;
+    const audio = this.pool[this.index];
+    this.index = (this.index + 1) % this.pool.length;
+    try {
+      audio.volume = Math.max(0, Math.min(1, this.defaultVolume * volumeScale));
+      audio.currentTime = 0;
+      const promise = audio.play();
+      if (promise && typeof promise.catch === 'function') {
+        promise.catch(() => {});
+      }
+    } catch {
+      // Browser autoplay restriction or unmounted
+    }
+  }
+
+  public stop(): void {
+    for (const audio of this.pool) {
+      if (!audio.paused) {
+        audio.pause();
+      }
+      if (audio.currentTime !== 0) {
+        audio.currentTime = 0;
+      }
+    }
+  }
+}
+
 interface LoopTrack {
   audio: HTMLAudioElement | null;
   volume: number;
@@ -49,6 +104,14 @@ class SoundManager {
   private tracks: Record<MachineLoopKey, LoopTrack> = {
     grinder: {audio: null, volume: 0.42, desired: false, resetOnStop: true},
     oven: {audio: null, volume: 0.4, desired: false, resetOnStop: true},
+  };
+  private sfxPools: Record<SfxKey, SfxPool> = {
+    cashRegister: new SfxPool(SFX_AUDIO_PATHS.cashRegister, 0.55, 4),
+    takeItem: new SfxPool(SFX_AUDIO_PATHS.takeItem, 0.9, 6),
+    newOrder: new SfxPool(SFX_AUDIO_PATHS.newOrder, 0.75, 4),
+    putItem: new SfxPool(SFX_AUDIO_PATHS.putItem, 0.55, 6),
+    switchCharacter: new SfxPool(SFX_AUDIO_PATHS.switchCharacter, 0.6, 4),
+    last5Sec: new SfxPool(SFX_AUDIO_PATHS.last5Sec, 0.75, 2),
   };
 
   public get muted(): boolean {
@@ -185,6 +248,7 @@ class SoundManager {
   }
 
   public stopMachineLoops(): void {
+    this.sfxPools.last5Sec.stop();
     for (const key of Object.keys(this.tracks) as MachineLoopKey[]) {
       const track = this.tracks[key];
       track.desired = false;
@@ -201,6 +265,7 @@ class SoundManager {
   }
 
   public stopAllLoops(): void {
+    this.sfxPools.last5Sec.stop();
     this.bgmDesired = false;
     this.bgmResetOnStop = true;
     this.bgmIndex = 0;
@@ -325,58 +390,30 @@ class SoundManager {
 
     switch (event) {
       case 'PREP_STEP':
-        this.tone(420, 0.07, 'triangle', 0.09);
-        this.tone(540, 0.08, 'triangle', 0.07, 0.04);
+        this.sfxPools.putItem.play();
         break;
       case 'PICK_UP':
-        this.tone(520, 0.07, 'sine', 0.08);
-        break;
-      case 'OVEN_START':
-        this.tone(240, 0.14, 'sawtooth', 0.05);
-        this.tone(330, 0.12, 'triangle', 0.06, 0.06);
-        break;
-      case 'OVEN_READY':
-        this.tone(784, 0.12, 'sine', 0.1);
-        this.tone(1046, 0.22, 'sine', 0.09, 0.1);
+        this.sfxPools.takeItem.play();
         break;
       case 'SERVE_PIZZA':
-        this.tone(587, 0.09, 'triangle', 0.09);
-        this.tone(880, 0.14, 'triangle', 0.08, 0.07);
+        this.sfxPools.putItem.play();
         break;
       case 'CUSTOMER_ORDER':
-        this.tone(660, 0.09, 'sine', 0.07);
-        this.tone(880, 0.11, 'sine', 0.06, 0.07);
+        this.sfxPools.newOrder.play();
         break;
       case 'CASH_PAY':
-        this.tone(987, 0.08, 'square', 0.05);
-        this.tone(1318, 0.2, 'sine', 0.09, 0.07);
+        this.sfxPools.cashRegister.play();
         break;
       case 'CUSTOMER_STARVED':
         this.tone(330, 0.12, 'triangle', 0.08);
         this.tone(247, 0.16, 'triangle', 0.08, 0.11);
         this.tone(185, 0.22, 'sine', 0.07, 0.23);
         break;
-      case 'CUSTOMER_IMPATIENT':
-        this.tone(392, 0.09, 'sawtooth', 0.05);
-        this.tone(294, 0.14, 'sawtooth', 0.05, 0.08);
-        break;
-      case 'GRINDER_START':
-        this.tone(160, 0.12, 'sawtooth', 0.06);
-        this.tone(210, 0.12, 'sawtooth', 0.05, 0.08);
-        break;
-      case 'GRINDER_DONE':
-        this.tone(523, 0.08, 'triangle', 0.09);
-        this.tone(659, 0.08, 'triangle', 0.09, 0.07);
-        this.tone(784, 0.16, 'sine', 0.09, 0.14);
-        break;
       case 'SHIFT_END':
-        this.tone(523, 0.14, 'triangle', 0.09);
-        this.tone(659, 0.14, 'triangle', 0.09, 0.12);
-        this.tone(784, 0.28, 'triangle', 0.09, 0.24);
+        this.sfxPools.last5Sec.play();
         break;
       case 'SWITCH_CHEF':
-        this.tone(480, 0.045, 'sine', 0.05);
-        this.tone(640, 0.055, 'sine', 0.04, 0.025);
+        this.sfxPools.switchCharacter.play();
         break;
       case 'INSPECTOR_ARRIVE':
         this.tone(440, 0.09, 'triangle', 0.08);

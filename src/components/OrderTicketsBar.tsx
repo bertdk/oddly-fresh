@@ -379,15 +379,22 @@ export function OrderTicketsBar({activeOrders, customers}: OrderTicketsBarProps)
 
                 {/* Horizontal Ingredients Row */}
                 <div className="flex items-center justify-center gap-[clamp(4px,0.4vw,8px)] px-[clamp(6px,0.6vw,12px)] pb-[clamp(6px,0.6vw,12px)]">
-                  {steps.map((ing, idx) => (
-                    <div
-                      key={`${order.orderId}_${ing}_${idx}`}
-                      className="w-[clamp(24px,2.2vw,40px)] h-[clamp(24px,2.2vw,40px)] flex items-center justify-center bg-[#f2e4cc] border border-[#b59776]"
-                      title={ing}
-                    >
-                      <IngredientPixelIcon ingredient={ing} />
-                    </div>
-                  ))}
+                  {steps.map((ing, idx) => {
+                    const isSpecialMeat = ing === 'meat' || ing === 'sausage';
+                    return (
+                      <div
+                        key={`${order.orderId}_${ing}_${idx}`}
+                        className={`w-[clamp(24px,2.2vw,40px)] h-[clamp(24px,2.2vw,40px)] flex items-center justify-center bg-[#f2e4cc] border ${
+                          isSpecialMeat
+                            ? 'border-[#c83728] ring-2 ring-[#ffd43b] shadow-sm'
+                            : 'border-[#b59776]'
+                        }`}
+                        title={ing}
+                      >
+                        <IngredientPixelIcon ingredient={ing} />
+                      </div>
+                    );
+                  })}
                 </div>
 
                 {/* Remaining Hunger (or Inspector Patience) Progress Bar */}

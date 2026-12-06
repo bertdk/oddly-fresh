@@ -8,6 +8,7 @@ import {
   RECIPES,
 } from './config';
 import {getLevelConfig, LevelConfig} from './levels';
+import {createInitialTutorialState, updateTutorialState} from './tutorial';
 import {gridDistance, gridVectorToFacing, screenInputToGridVelocity} from './isometric';
 import {
   CarriedItem,
@@ -108,6 +109,7 @@ export function createInitialGameState(
       timeRemainingSec: level.shiftDurationSec,
       shiftDurationSec: level.shiftDurationSec,
     },
+    tutorialState: createInitialTutorialState(),
     crates: {
       cheese: {ingredient: 'cheese', count: level.startingCrates.cheese},
       meat: {ingredient: 'meat', count: level.startingCrates.meat},
@@ -175,6 +177,7 @@ export function createInitialGameState(
     feedbacks: [],
     particles: [],
     pendingSounds: [],
+    shiftEndingSoundTriggered: false,
     statusHint: null,
     statusHintTimer: 0,
     elapsedTime: 0,
@@ -1126,7 +1129,6 @@ function executeStationInteraction(
       pizza.bakeState = 'BAKING';
       pizza.bakeProgress = 0;
       station.pizza = pizza;
-      state.pendingSounds.push('OVEN_START');
       return;
     }
 
@@ -1144,7 +1146,6 @@ function executeStationInteraction(
     if (state.grinder.status === 'LOADED') {
       state.grinder.status = 'WORKING';
       state.grinder.progress = 0;
-      state.pendingSounds.push('GRINDER_START');
       return;
     }
     return;
@@ -1166,6 +1167,14 @@ function executeStationInteraction(
       c.needsReturn = false;
       out[sourceKey] -= transfer;
       state.pendingSounds.push('PICK_UP');
+      if (state.levelId === 1 && state.tutorialState.replenishmentGrinderInteracted) {
+        if (c.containerType === 'bag') {
+          state.tutorialState.replenishmentDoughCollected = true;
+        } else if (c.containerType === 'bottle') {
+          state.tutorialState.replenishmentSauceCollected = true;
+          state.tutorialState.replenishmentIntroduced = true;
+        }
+      }
       const fbLabel = c.containerType === 'bag' ? `+${transfer} Dough` : `+${transfer} Sauce`;
       const fbColor = c.containerType === 'bag' ? '#f7e5be' : '#ff7b6b';
       addFeedback(state, station.tile, fbLabel, fbColor, 40);
@@ -1401,6 +1410,10 @@ function assignReadyPizzaClaim(state: GameState, pizza: PizzaItem): boolean {
 function pickCustomerRecipe(level: LevelConfig, customerNumber: number): PizzaRecipe {
   if (level.allowedRecipes.length === 1) {
     return RECIPES[level.allowedRecipes[0]] ?? RECIPES.margherita;
+  }
+  const presetId = level.initialRecipeSequence?.[customerNumber - 1];
+  if (presetId && RECIPES[presetId] && level.allowedRecipes.includes(presetId)) {
+    return RECIPES[presetId];
   }
   if (customerNumber === 1) {
     return RECIPES.margherita;
@@ -1835,8 +1848,6 @@ function updateGrinder(state: GameState, dt: number): void {
     state.grinderOutput.meat += level.grinderYield.meat;
     state.grinderOutput.sausage += level.grinderYield.sausage;
     state.stats.customersProcessed += 1;
-
-    state.pendingSounds.push('GRINDER_DONE');
   }
 }
 
@@ -2182,7 +2193,6 @@ function updateInspector(state: GameState, dt: number): void {
       state.phase = 'SHIFT_RESULTS';
       state.shiftOutcome = 'DISCOVERED';
       state.highlightedPrompt = null;
-      state.pendingSounds.push('SHIFT_END');
     }
     return;
   }
@@ -2437,7 +2447,6 @@ function updateInspector(state: GameState, dt: number): void {
             ins.facing,
           );
         }
-        state.pendingSounds.push('CUSTOMER_IMPATIENT');
         addFeedback(state, ins.pos, 'Too Slow! I Will Be Back', '#ffa94d', 52);
       }
       break;
@@ -2535,12 +2544,24 @@ export function updateGameState(
 
   // Shift countdown
   state.stats.timeRemainingSec = Math.max(0, state.stats.timeRemainingSec - dt);
+  if (
+    state.stats.timeRemainingSec <= 5 &&
+    !state.shiftEndingSoundTriggered &&
+    state.stats.timeRemainingSec > 0
+  ) {
+    state.shiftEndingSoundTriggered = true;
+    state.pendingSounds.push('SHIFT_END');
+  }
+
   if (state.stats.timeRemainingSec <= 0) {
     state.phase = 'SHIFT_RESULTS';
     state.shiftOutcome = 'SURVIVED';
     state.highlightedPrompt = null;
     state.p2HighlightedPrompt = null;
-    state.pendingSounds.push('SHIFT_END');
+    if (!state.shiftEndingSoundTriggered) {
+      state.shiftEndingSoundTriggered = true;
+      state.pendingSounds.push('SHIFT_END');
+    }
     return;
   }
 
@@ -2583,7 +2604,6 @@ export function updateGameState(
       if (station.pizza.bakeProgress >= 1) {
         station.pizza.bakeProgress = 1;
         station.pizza.bakeState = 'COOKED';
-        state.pendingSounds.push('OVEN_READY');
       }
     }
   }
@@ -2592,4 +2612,5 @@ export function updateGameState(
   updateCustomers(state, dt);
   updateRecoveryWorker(state, dt);
   updateInspector(state, dt);
+  updateTutorialState(state, dt);
 }
